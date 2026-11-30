@@ -36,20 +36,12 @@ export default function CatalogClient({
   pickupAddress: string;
 }) {
   const [selectedVariantId, setSelectedVariantId] = useState<number | null>(
-    variants[0]?.id ?? null
+    null
   );
   const [selectedPackages, setSelectedPackages] = useState<
     Record<number, number>
-  >(() => {
-    const initial: Record<number, number> = {};
-    variants.forEach((v) => {
-      if (v.packages[0]) initial[v.id] = v.packages[0].id;
-    });
-    return initial;
-  });
-  const [deliveryMethod, setDeliveryMethod] = useState<string>(
-    DELIVERY_OPTIONS[0]
-  );
+  >({});
+  const [deliveryMethod, setDeliveryMethod] = useState<string | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState('');
 
   const formatIDR = (amount: number) =>
@@ -69,10 +61,12 @@ export default function CatalogClient({
         ? `\n• Varian: ${activeVariant.name}\n• Paket: ${activePackage.sizeLabel} - ${activePackage.name} (${formatIDR(activePackage.price)})`
         : '';
     const fulfillmentDetails =
-      deliveryMethod === DELIVERY_OPTIONS[0]
-        ? `\n• Lokasi pengambilan: ${pickupAddress}`
-        : `\n• Alamat tujuan: ${deliveryAddress.trim() || '(belum diisi)'}`;
-    const message = `Halo Lé Git! Saya ingin memesan / menanyakan info:${productDetails}\n• Pengiriman: ${deliveryMethod}${fulfillmentDetails}\n\nApakah stok tersedia?`;
+      deliveryMethod === null
+        ? '\n• Pengiriman: (belum dipilih)'
+        : deliveryMethod === DELIVERY_OPTIONS[0]
+          ? `\n• Pengiriman: ${deliveryMethod}\n• Lokasi pengambilan: ${pickupAddress}`
+          : `\n• Pengiriman: ${deliveryMethod}\n• Alamat tujuan: ${deliveryAddress.trim() || '(belum diisi)'}`;
+    const message = `Halo Lé Git! Saya ingin memesan / menanyakan info:${productDetails}${fulfillmentDetails}\n\nApakah stok tersedia?`;
     return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
   };
 
@@ -119,11 +113,9 @@ export default function CatalogClient({
           </h2>
 
           {variants.map((variant) => {
-            const currentPkgId =
-              selectedPackages[variant.id] ?? variant.packages[0]?.id;
-            const currentPkg =
-              variant.packages.find((p) => p.id === currentPkgId) ??
-              variant.packages[0];
+            const currentPkg = variant.packages.find(
+              (p) => p.id === selectedPackages[variant.id]
+            );
             const isSelectedCard = selectedVariantId === variant.id;
 
             return (
@@ -169,11 +161,18 @@ export default function CatalogClient({
                     <button
                       type="button"
                       aria-pressed={isSelectedCard}
-                      onClick={() =>
-                        setSelectedVariantId(
-                          isSelectedCard ? null : variant.id
-                        )
-                      }
+                      onClick={() => {
+                        if (isSelectedCard) {
+                          setSelectedVariantId(null);
+                          setSelectedPackages((prev) => {
+                            const next = { ...prev };
+                            delete next[variant.id];
+                            return next;
+                          });
+                        } else {
+                          setSelectedVariantId(variant.id);
+                        }
+                      }}
                       className={`shrink-0 rounded-lg border px-3 py-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C4A27] ${
                         isSelectedCard
                           ? 'border-[#8C4A27] bg-[#3B2314] text-white'
@@ -191,18 +190,30 @@ export default function CatalogClient({
                     </label>
                     <div className="grid grid-cols-1 gap-2">
                       {variant.packages.map((pkg) => {
-                        const active = pkg.id === currentPkg?.id;
+                        const active =
+                          selectedVariantId === variant.id &&
+                          pkg.id === currentPkg?.id;
                         return (
                           <button
                             key={pkg.id}
                             type="button"
                             onClick={() => {
-                              setSelectedVariantId(variant.id);
-                              setSelectedPackages((prev) => ({
-                                ...prev,
-                                [variant.id]: pkg.id,
-                              }));
+                              if (active) {
+                                setSelectedVariantId(null);
+                                setSelectedPackages((prev) => {
+                                  const next = { ...prev };
+                                  delete next[variant.id];
+                                  return next;
+                                });
+                              } else {
+                                setSelectedVariantId(variant.id);
+                                setSelectedPackages((prev) => ({
+                                  ...prev,
+                                  [variant.id]: pkg.id,
+                                }));
+                              }
                             }}
+                            aria-pressed={active}
                             className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left text-sm transition ${
                               active
                                 ? 'bg-[#3B2314] text-white border-[#3B2314]'
@@ -239,7 +250,12 @@ export default function CatalogClient({
               <button
                 key={option}
                 type="button"
-                onClick={() => setDeliveryMethod(option)}
+                aria-pressed={deliveryMethod === option}
+                onClick={() =>
+                  setDeliveryMethod((current) =>
+                    current === option ? null : option
+                  )
+                }
                 className={`px-4 py-3 rounded-xl border text-sm font-medium text-left flex items-center justify-between ${
                   deliveryMethod === option
                     ? 'border-[#8C4A27] bg-[#FAF6F0] text-[#3B2314] font-semibold'
@@ -251,7 +267,12 @@ export default function CatalogClient({
               </button>
             ))}
           </div>
-          {deliveryMethod === DELIVERY_OPTIONS[0] ? (
+          {deliveryMethod === null ? (
+            <p className="rounded-xl bg-[#FAF6F0] p-3 text-sm text-[#5C4332]">
+              Pilih metode untuk melihat alamat pengambilan atau mengisi alamat
+              pengiriman.
+            </p>
+          ) : deliveryMethod === DELIVERY_OPTIONS[0] ? (
             <div className="rounded-xl bg-[#FAF6F0] p-3 text-sm text-[#5C4332]">
               <p className="font-semibold text-[#3B2314]">
                 Alamat pengambilan
